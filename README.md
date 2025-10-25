@@ -17,6 +17,15 @@ This repository provides a template for training YOLO models on any Kaggle datas
 2. For training: Run `python scripts/main.py --dataset <kaggle-handle> --nc <num-classes> --names <class-names>`
 3. For inference: Run `python scripts/inference.py --model <model-path> --input <image/video/webcam>`
 
+## Quick Start - Pothole Detection
+
+See [`POTHOLE_DETECTION_GUIDE.md`](POTHOLE_DETECTION_GUIDE.md) for detailed best practices.
+
+**Best inference command:**
+```bash
+python scripts/inference.py --model runs/train/yolo_train/weights/best.pt --input test/image.png --augment --output result.png
+```
+
 ## Contributing
 
 We welcome contributions! Please see [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) for guidelines on how to contribute, report issues, and run the notebook on Google Colab.

@@ -18,13 +18,34 @@ def load_model(model_path):
     return model
 
 
-def infer_image(model, image_path, conf_thresh=0.5, save_path=None):
+def infer_image(model, image_path, conf_thresh=0.15, iou_thresh=0.45, 
+                augment=False, save_path=None):
     """Perform inference on a single image."""
     if not os.path.exists(image_path):
         raise FileNotFoundError(f"Image not found: {image_path}")
-    img = cv2.imread(image_path)
-    results = model(img, conf=conf_thresh)
-    annotated = results[0].plot()
+    
+    # Run inference with optimized parameters for pothole detection
+    results = model(
+        image_path, 
+        conf=conf_thresh,
+        iou=iou_thresh,
+        augment=augment,
+        imgsz=640,
+        verbose=True
+    )
+    
+    # Log detection statistics
+    detections = results[0].boxes
+    if len(detections) > 0:
+        confidences = detections.conf.cpu().numpy()
+        logging.info(f"Detected {len(detections)} potholes")
+        logging.info(f"Confidence scores: {[f'{c:.3f}' for c in confidences]}")
+    else:
+        logging.warning("No potholes detected. Try lowering --conf threshold or enabling --augment")
+    
+    # Plot with enhanced visualization
+    annotated = results[0].plot(conf=True, line_width=3, font_size=2)
+    
     if save_path:
         cv2.imwrite(save_path, annotated)
         logging.info(f"Annotated image saved to {save_path}")
@@ -32,9 +53,12 @@ def infer_image(model, image_path, conf_thresh=0.5, save_path=None):
         cv2.imshow("Inference", annotated)
         cv2.waitKey(0)
         cv2.destroyAllWindows()
+    
+    return results
 
 
-def infer_video(model, video_path, conf_thresh=0.5, save_path=None):
+def infer_video(model, video_path, conf_thresh=0.15, iou_thresh=0.45, 
+                augment=False, save_path=None):
     """Perform inference on a video file."""
     if not os.path.exists(video_path):
         raise FileNotFoundError(f"Video not found: {video_path}")
@@ -52,8 +76,9 @@ def infer_video(model, video_path, conf_thresh=0.5, save_path=None):
         ret, frame = cap.read()
         if not ret:
             break
-        results = model(frame, conf=conf_thresh)
-        annotated = results[0].plot()
+        results = model(frame, conf=conf_thresh, iou=iou_thresh, 
+                       augment=augment, imgsz=640)
+        annotated = results[0].plot(conf=True, line_width=2)
         if save_path:
             out.write(annotated)
         else:
@@ -70,7 +95,7 @@ def infer_video(model, video_path, conf_thresh=0.5, save_path=None):
     cv2.destroyAllWindows()
 
 
-def infer_webcam(model, conf_thresh=0.5):
+def infer_webcam(model, conf_thresh=0.15, iou_thresh=0.45):
     """Perform real-time inference on webcam feed."""
     cap = cv2.VideoCapture(0)
     if not cap.isOpened():
@@ -80,8 +105,8 @@ def infer_webcam(model, conf_thresh=0.5):
         ret, frame = cap.read()
         if not ret:
             break
-        results = model(frame, conf=conf_thresh)
-        annotated = results[0].plot()
+        results = model(frame, conf=conf_thresh, iou=iou_thresh, imgsz=640)
+        annotated = results[0].plot(conf=True, line_width=2)
         cv2.imshow("Webcam Inference", annotated)
         if cv2.waitKey(1) & 0xFF == ord("q"):
             break
@@ -100,7 +125,16 @@ def main():
         "--input", required=True, help='Input: image/video path or "webcam"'
     )
     parser.add_argument(
-        "--conf", type=float, default=0.5, help="Confidence threshold (default: 0.5)"
+        "--conf", type=float, default=0.15, 
+        help="Confidence threshold (default: 0.15 optimized for potholes)"
+    )
+    parser.add_argument(
+        "--iou", type=float, default=0.45, 
+        help="IOU threshold for NMS (default: 0.45)"
+    )
+    parser.add_argument(
+        "--augment", action="store_true", 
+        help="Use test-time augmentation for better detection"
     )
     parser.add_argument("--output", help="Output path for saving results (optional)")
     args = parser.parse_args()
@@ -109,11 +143,11 @@ def main():
         model = load_model(args.model)
         input_lower = args.input.lower()
         if input_lower == "webcam":
-            infer_webcam(model, args.conf)
+            infer_webcam(model, args.conf, args.iou)
         elif input_lower.endswith((".jpg", ".png", ".jpeg", ".bmp", ".tiff")):
-            infer_image(model, args.input, args.conf, args.output)
+            infer_image(model, args.input, args.conf, args.iou, args.augment, args.output)
         elif input_lower.endswith((".mp4", ".avi", ".mov", ".mkv", ".flv")):
-            infer_video(model, args.input, args.conf, args.output)
+            infer_video(model, args.input, args.conf, args.iou, args.augment, args.output)
         else:
             raise ValueError("Unsupported input type. Use image/video path or 'webcam'")
         logging.info("Inference completed successfully")
